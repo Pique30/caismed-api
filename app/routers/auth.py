@@ -18,7 +18,8 @@ from app.schemas.auth import (
     ProfissionalMeOut,
     RegisterIn,
 )
-from app.services import auth_service
+from app.schemas.ticket import EsqueciSenhaIn, EsqueciSenhaOut
+from app.services import auth_service, ticket_service
 
 router = APIRouter(tags=["Autenticação"])
 
@@ -53,6 +54,16 @@ def logout(
 ) -> LogoutOut:
     auth_service.encerrar_sessao(db, payload)
     return LogoutOut()
+
+
+@router.post(
+    "/auth/esqueci-senha",
+    response_model=EsqueciSenhaOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Solicitar recuperação de senha (gera ticket para o administrador)",
+)
+def esqueci_senha(body: EsqueciSenhaIn, db: Session = Depends(get_db)) -> EsqueciSenhaOut:
+    return ticket_service.solicitar_recuperacao_senha(db, body)
 
 
 @router.get(

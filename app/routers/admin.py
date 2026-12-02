@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,7 +18,8 @@ from app.schemas.catalogo import (
     ProfissionalUpdateIn,
 )
 from app.schemas.notificacao import OkOut
-from app.services import admin_service
+from app.schemas.ticket import TicketOut, TicketResolucaoOut, TicketResolverIn
+from app.services import admin_service, ticket_service
 
 router = APIRouter(
     prefix="/admin",
@@ -133,3 +134,30 @@ def remover_disponibilidade(
 ) -> OkOut:
     admin_service.remover_disponibilidade(db, disponibilidade_id)
     return OkOut(ok=True)
+
+
+@router.get(
+    "/tickets",
+    response_model=list[TicketOut],
+    summary="Listar tickets de recuperação de senha (admin)",
+)
+def listar_tickets(
+    status_filtro: str | None = Query(
+        default=None, alias="status", description="pendente | resolvido | rejeitado"
+    ),
+    db: Session = Depends(get_db),
+) -> list[TicketOut]:
+    return ticket_service.listar_tickets(db, status_filtro=status_filtro)
+
+
+@router.post(
+    "/tickets/{ticket_id}/resolver",
+    response_model=TicketResolucaoOut,
+    summary="Aprovar ou rejeitar ticket de recuperação de senha (admin)",
+)
+def resolver_ticket(
+    ticket_id: str,
+    body: TicketResolverIn,
+    db: Session = Depends(get_db),
+) -> TicketResolucaoOut:
+    return ticket_service.resolver_ticket(db, ticket_id, body)

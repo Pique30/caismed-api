@@ -44,6 +44,15 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_seconds: float = 8.0
 
+    # E-mail (SMTP para tickets de recuperação de senha)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = "no-reply@caismed.com.br"
+    mail_use_tls: bool = True
+    smtp_timeout_seconds: float = 10.0
+
     @property
     def normalized_database_url(self) -> str:
         """Normaliza URLs de PostgreSQL (Render/Railway/Heroku) para o driver psycopg v3."""
@@ -78,6 +87,10 @@ class Settings(BaseSettings):
     @property
     def gemini_configured(self) -> bool:
         return bool(self.gemini_api_key and self.gemini_api_key.strip())
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_host.strip())
 
     @property
     def tz(self) -> tzinfo:

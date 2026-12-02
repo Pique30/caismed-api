@@ -36,6 +36,14 @@ from app.schemas.consulta import (
     ConsultaStatusIn,
 )
 from app.schemas.notificacao import NotificacaoOut, OkOut
+from app.schemas.ticket import (
+    EmailEnvioOut,
+    EsqueciSenhaIn,
+    EsqueciSenhaOut,
+    TicketOut,
+    TicketResolucaoOut,
+    TicketResolverIn,
+)
 from app.schemas.triagem import (
     MedicoSugeridoOut,
     RecomendacaoOut,
