@@ -4,22 +4,41 @@ from app.core import database
 from app.core.utils import now_app_tz
 from app.models.consulta import Consulta
 from app.seed import seed_database
-from tests.conftest import login_headers
+from tests.conftest import create_professional_as_admin, login_headers, register_patient
 
 
-def test_seed_idempotency(client):
+def test_seed_minimal_and_idempotency(client):
     with database.SessionLocal() as db:
         seed_database(db)
         seed_database(db)
+
+    h_adm = login_headers(client, "admin", "admin@caismed.com.br", "admin123")
     esps = client.get("/api/especialidades").json()
     clinicas = client.get("/api/clinicas").json()
+    profs = client.get("/api/profissionais", headers=h_adm).json()
+
     assert len(esps) == 6
     assert len(clinicas) == 3
+    # Nenhum profissional pré-cadastrado no seed
+    assert profs == []
 
 
 def test_catalog_and_full_appointment_lifecycle(client):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
-    h_pro = login_headers(client, "profissional", "2004", "caismed123")  # Dr. Bruno (cardiologia)
+    h_adm = login_headers(client, "admin", "admin@caismed.com.br", "admin123")
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m4",
+        nome="Dr. Bruno Teixeira",
+        email="bruno@caismed.com.br",
+        matricula="2004",
+        crm="CRM-PE 45678",
+        especialidade="cardiologia",
+        clinica_id="u2",
+    )
+
+    h_pac, _ = register_patient(client)
+    h_pro = login_headers(client, "profissional", "2004", "caismed123")
 
     # Catálogo público
     assert len(client.get("/api/especialidades").json()) == 6
@@ -87,7 +106,7 @@ def test_catalog_and_full_appointment_lifecycle(client):
     assert reag.status_code == 200
     assert reag.json()["hora"] == hora2
 
-    # Profissional vê a consulta na própria agenda e atualiza status
+    # Profissional vê a consulta na própria agenda
     agenda_pro = client.get("/api/consultas", headers=h_pro).json()
     assert any(c["id"] == consulta_id for c in agenda_pro)
 
@@ -133,14 +152,26 @@ def test_catalog_and_full_appointment_lifecycle(client):
 
 
 def test_24h_rule_and_auto_reminder(client):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
+    h_adm = login_headers(client, "admin", "admin@caismed.com.br", "admin123")
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m1",
+        nome="Dra. Helena Cavalcanti",
+        email="helena@caismed.com.br",
+        matricula="2001",
+        crm="CRM-PE 12345",
+        especialidade="clinico_geral",
+        clinica_id="u1",
+    )
+    h_pac, pac = register_patient(client)
 
     # Insere consulta daqui a 4 horas (dentro da janela de 24h)
     em_4h = now_app_tz() + timedelta(hours=4)
     with database.SessionLocal() as db:
         c = Consulta(
             id="c-proxima-4h",
-            paciente_id="p-demo",
+            paciente_id=pac["id"],
             profissional_id="m1",
             clinica_id="u1",
             especialidade_id="clinico_geral",
@@ -198,22 +229,26 @@ def test_admin_crud(client):
         json={
             "id": "m8",
             "nome": "Dr. Lucas Ferreira",
+            "email": "lucas@caismed.com.br",
             "matricula": "2008",
             "senha": "caismed123",
             "crm": "CRM-PE 89012",
-            "especialidades": ["oftalmologia"],
+            "especialidade": "oftalmologia",
+            "clinicaId": "u4",
             "nota": 4.9,
             "bio": "Oftalmologista.",
         },
     )
     assert pro.status_code == 201
+    assert pro.json()["clinicas"] == ["u4"]
+    assert pro.json()["proximo"] is not None
 
     disp = client.post(
         "/api/admin/profissionais/m8/disponibilidades",
         headers=h_adm,
         json={
             "clinicaId": "u4",
-            "diaSemana": 2,
+            "diaSemana": 6,
             "horaInicio": "09:00",
             "horaFim": "11:00",
             "duracaoMinutos": 30,

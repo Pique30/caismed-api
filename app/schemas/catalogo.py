@@ -71,31 +71,16 @@ class ProfissionalOut(CamelModel):
     proximo: ProximoHorarioOut | None = None
 
 
+class ProfissionalAdminOut(ProfissionalOut):
+    matricula: str
+    email: str | None = None
+    ativo: bool = True
+
+
 class HorarioSlotOut(CamelModel):
     hora: str
     clinica_id: str
     disponivel: bool
-
-
-class ProfissionalCreateIn(CamelModel):
-    id: str | None = None
-    nome: str = Field(..., min_length=3)
-    email: str | None = None
-    matricula: str = Field(..., min_length=2)
-    senha: str = Field(..., min_length=6)
-    crm: str = Field(..., min_length=3)
-    especialidades: list[str] = Field(..., min_length=1)
-    nota: float = Field(default=5.0, ge=0, le=5)
-    bio: str = ""
-
-
-class ProfissionalUpdateIn(CamelModel):
-    nome: str | None = None
-    crm: str | None = None
-    especialidades: list[str] | None = None
-    nota: float | None = Field(default=None, ge=0, le=5)
-    bio: str | None = None
-    ativo: bool | None = None
 
 
 class DisponibilidadeCreateIn(CamelModel):
@@ -114,3 +99,30 @@ class DisponibilidadeOut(CamelModel):
     hora_inicio: str
     hora_fim: str
     duracao_minutos: int
+
+
+class ProfissionalCreateIn(CamelModel):
+    id: str | None = None
+    nome: str = Field(..., min_length=3)
+    email: str | None = None
+    matricula: str = Field(..., min_length=2)
+    senha: str = Field(..., min_length=6)
+    crm: str = Field(..., min_length=3)
+    especialidade: str | None = None
+    especialidades: list[str] = Field(default_factory=list)
+    clinica_id: str | None = None
+    dias_semana: list[int] | None = None
+    hora_inicio: str | None = None
+    hora_fim: str | None = None
+    duracao_minutos: int = Field(default=30, ge=10, le=180)
+    nota: float = Field(default=5.0, ge=0, le=5)
+    bio: str = ""
+
+
+class ProfissionalUpdateIn(CamelModel):
+    nome: str | None = None
+    crm: str | None = None
+    especialidades: list[str] | None = None
+    nota: float | None = Field(default=None, ge=0, le=5)
+    bio: str | None = None
+    ativo: bool | None = None

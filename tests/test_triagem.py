@@ -2,13 +2,104 @@ from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from app.core.config import get_settings
 from app.services import ia_service
-from tests.conftest import login_headers
+from tests.conftest import create_professional_as_admin, login_headers, register_patient
+
+
+def _popular_medicos_teste(client):
+    h_adm = login_headers(client, "admin", "admin@caismed.com.br", "admin123")
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m1",
+        nome="Dra. Helena Cavalcanti",
+        email="helena@caismed.com.br",
+        matricula="2001",
+        crm="CRM-PE 12345",
+        especialidade="clinico_geral",
+        clinica_id="u1",
+        nota=4.9,
+        bio="Clínica geral com foco em prevenção e doenças crônicas.",
+    )
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m3",
+        nome="Dra. Camila Torres",
+        email="camila@caismed.com.br",
+        matricula="2003",
+        crm="CRM-PE 34567",
+        especialidade="dermatologia",
+        clinica_id="u1",
+        nota=4.7,
+        bio="Dermatologista clínica.",
+    )
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m4",
+        nome="Dr. Bruno Teixeira",
+        email="bruno@caismed.com.br",
+        matricula="2004",
+        crm="CRM-PE 45678",
+        especialidade="cardiologia",
+        clinica_id="u2",
+        nota=4.9,
+        bio="Cardiologista.",
+    )
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m5",
+        nome="Dr. André Lacerda",
+        email="andre@caismed.com.br",
+        matricula="2005",
+        crm="CRM-PE 56789",
+        especialidade="ortopedia",
+        clinica_id="u2",
+        nota=4.6,
+        bio="Ortopedista.",
+    )
+    create_professional_as_admin(
+        client,
+        h_adm,
+        id="m7",
+        nome="Dr. Tiago Menezes",
+        email="tiago@caismed.com.br",
+        matricula="2007",
+        crm="CRM-PE 78901",
+        especialidade="clinico_geral",
+        clinica_id="u3",
+        nota=4.5,
+        bio="Clínico geral, rotina e urgências leves.",
+    )
+
+
+def test_triagem_e_listagem_sem_nenhum_profissional_cadastrado_nao_quebram(client):
+    h_pac, _ = register_patient(client)
+
+    # Listagem vazia sem quebrar
+    res_profs = client.get("/api/profissionais", headers=h_pac)
+    assert res_profs.status_code == 200
+    assert res_profs.json() == []
+
+    # Pré-triagem funciona normalmente e traz aviso claro de que não há médicos cadastrados
+    res = client.post(
+        "/api/triagens",
+        headers=h_pac,
+        json={"descricao": "Estou com dor de cabeça e cansaço"},
+    )
+    assert res.status_code == 201, res.text
+    resultado = res.json()["resultado"]
+    assert resultado["recomendacoes"][0]["especialidade"] == "clinico_geral"
+    assert resultado["recomendacoes"][0]["medicos"] == []
+    assert resultado["avisoProfissionais"] is not None
+    assert "não há profissionais cadastrados" in resultado["avisoProfissionais"].lower()
 
 
 def test_triagem_pergunta_aberta_sem_perguntas_fixas_recomenda_clinico_geral_e_medicos(client):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
+    _popular_medicos_teste(client)
+    h_pac, _ = register_patient(client)
 
-    # Usuário envia apenas uma pergunta/relato aberto, sem precisar preencher duração ou intensidade
     res = client.post(
         "/api/triagens",
         headers=h_pac,
@@ -24,11 +115,11 @@ def test_triagem_pergunta_aberta_sem_perguntas_fixas_recomenda_clinico_geral_e_m
     assert "há quanto tempo" not in resultado["resposta"].lower()
     assert "não substitui" in resultado["aviso"].lower()
     assert resultado["nivelAtencao"] == "rotina"
+    assert resultado["avisoProfissionais"] is None
 
     recs = resultado["recomendacoes"]
     assert len(recs) >= 1
     assert recs[0]["especialidade"] == "clinico_geral"
-    # Já traz os clínicos gerais cadastrados no sistema, priorizando foco em prevenção (Dra. Helena)
     medicos = recs[0]["medicos"]
     assert len(medicos) >= 2
     assert medicos[0]["id"] == "m1"
@@ -36,9 +127,9 @@ def test_triagem_pergunta_aberta_sem_perguntas_fixas_recomenda_clinico_geral_e_m
 
 
 def test_triagem_contexto_variado_dente_vs_gripe_e_acompanhamento(client):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
+    _popular_medicos_teste(client)
+    h_pac, _ = register_patient(client)
 
-    # 1. Dor de dente -> resposta específica mencionando dentista + Clínico Geral focado em urgências leves (m7)
     res_dente = client.post(
         "/api/triagens",
         headers=h_pac,
@@ -50,7 +141,6 @@ def test_triagem_contexto_variado_dente_vs_gripe_e_acompanhamento(client):
     assert dente["recomendacoes"][0]["especialidade"] == "clinico_geral"
     assert dente["recomendacoes"][0]["medicos"][0]["id"] == "m7"
 
-    # 2. Dor de cabeça seguida de pergunta "pode ser somente gripe?" -> resposta consciente do contexto
     res_cabeca = client.post(
         "/api/triagens",
         headers=h_pac,
@@ -78,7 +168,6 @@ def test_triagem_contexto_variado_dente_vs_gripe_e_acompanhamento(client):
     assert "não substitui" in gripe["aviso"].lower()
     assert gripe["resposta"] != dente["resposta"]
 
-    # 3. Especialidade específica (ortopedia) não repete clínicos gerais desnecessariamente
     res_orto = client.post(
         "/api/triagens",
         headers=h_pac,
@@ -92,17 +181,15 @@ def test_triagem_contexto_variado_dente_vs_gripe_e_acompanhamento(client):
 
 
 def test_triagem_fallback_urgente_com_medicos_e_vinculo_agendamento(client):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
+    _popular_medicos_teste(client)
+    h_pac, _ = register_patient(client)
     h_pro_cardio = login_headers(client, "profissional", "2004", "caismed123")
     h_pro_outro = login_headers(client, "profissional", "2001", "caismed123")
 
-    # 1. Paciente envia relato urgente direto (sem precisar de duração/intensidade explícitas)
     res_t = client.post(
         "/api/triagens",
         headers=h_pac,
-        json={
-            "descricao": "Estou sentindo dor no peito forte e falta de ar desde hoje",
-        },
+        json={"descricao": "Estou sentindo dor no peito forte e falta de ar desde hoje"},
     )
     assert res_t.status_code == 201, res_t.text
     t_data = res_t.json()
@@ -121,7 +208,6 @@ def test_triagem_fallback_urgente_com_medicos_e_vinculo_agendamento(client):
     assert medico["id"] == "m4"
     assert medico["proximo"] is not None
 
-    # 2. Fluxo direto: usa o médico já retornado na pré-triagem para agendar vinculado
     ag = client.post(
         "/api/consultas",
         headers=h_pac,
@@ -137,20 +223,19 @@ def test_triagem_fallback_urgente_com_medicos_e_vinculo_agendamento(client):
     consulta = ag.json()
     assert consulta["triagemId"] == t_data["id"]
 
-    # 3. GET /api/triagens reflete o vínculo com a consulta criada e mantém os médicos
     lista_t = client.get("/api/triagens", headers=h_pac).json()
     encontrada = next(item for item in lista_t if item["id"] == t_data["id"])
     assert encontrada["consultaId"] == consulta["id"]
     assert len(encontrada["resultado"]["recomendacoes"][0]["medicos"]) >= 1
 
-    # 4. Controle de acesso em GET /api/triagens/{id}
     assert client.get(f"/api/triagens/{t_data['id']}", headers=h_pac).status_code == 200
     assert client.get(f"/api/triagens/{t_data['id']}", headers=h_pro_cardio).status_code == 200
     assert client.get(f"/api/triagens/{t_data['id']}", headers=h_pro_outro).status_code == 403
 
 
 def test_triagem_gemini_mockado_e_guardrail_clinico(client, monkeypatch):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
+    _popular_medicos_teste(client)
+    h_pac, _ = register_patient(client)
 
     settings = get_settings()
     monkeypatch.setattr(settings, "gemini_api_key", "fake-key-for-test")
@@ -165,7 +250,6 @@ def test_triagem_gemini_mockado_e_guardrail_clinico(client, monkeypatch):
                     motivo="Sintoma torácico requer avaliação cardiológica dedicada.",
                 )
             ],
-            # Mesmo se o LLM subestimar como "rotina", o guardrail deve elevar para "urgente"
             nivel_atencao="rotina",
             orientacao="Procure avaliação médica.",
         )
@@ -175,10 +259,7 @@ def test_triagem_gemini_mockado_e_guardrail_clinico(client, monkeypatch):
     res = client.post(
         "/api/triagens",
         headers=h_pac,
-        json={
-            "descricao": "Dor forte no peito com desmaio",
-            "intensidade": 9,
-        },
+        json={"descricao": "Dor forte no peito com desmaio", "intensidade": 9},
     )
     assert res.status_code == 201
     data = res.json()
@@ -190,7 +271,8 @@ def test_triagem_gemini_mockado_e_guardrail_clinico(client, monkeypatch):
 
 
 def test_triagem_fallback_em_timeout_do_gemini(client, monkeypatch):
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
+    _popular_medicos_teste(client)
+    h_pac, _ = register_patient(client)
 
     settings = get_settings()
     monkeypatch.setattr(settings, "gemini_api_key", "fake-key-for-test")
@@ -203,9 +285,7 @@ def test_triagem_fallback_em_timeout_do_gemini(client, monkeypatch):
     res = client.post(
         "/api/triagens",
         headers=h_pac,
-        json={
-            "descricao": "Mancha com coceira na pele do braço há 3 dias",
-        },
+        json={"descricao": "Mancha com coceira na pele do braço há 3 dias"},
     )
     assert res.status_code == 201
     data = res.json()

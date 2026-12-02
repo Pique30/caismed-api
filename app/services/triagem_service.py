@@ -96,6 +96,24 @@ def _serializar_triagem(
             )
         )
 
+    total_medicos_rede = sum(len(lista) for lista in medicos_mapa.values())
+    tem_medico_recomendado = any(len(r.medicos) > 0 for r in recs)
+    aviso_profissionais: str | None = None
+    if total_medicos_rede == 0:
+        aviso_profissionais = (
+            "Ainda não há profissionais cadastrados no sistema. "
+            "Assim que o administrador cadastrar médicos, eles aparecerão aqui para agendamento."
+        )
+    elif not tem_medico_recomendado:
+        aviso_profissionais = (
+            "Ainda não há profissionais cadastrados para esta especialidade no momento. "
+            "Consulte novamente em breve ou verifique outras especialidades disponíveis."
+        )
+
+    orientacao_final = t.orientacao
+    if aviso_profissionais and t.nivel_atencao != "urgente":
+        orientacao_final = aviso_profissionais
+
     return TriagemOut(
         id=t.id,
         paciente_id=t.paciente_id,
@@ -110,8 +128,9 @@ def _serializar_triagem(
             resposta=t.resposta or t.orientacao,
             recomendacoes=recs,
             nivel_atencao=t.nivel_atencao,
-            orientacao=t.orientacao,
+            orientacao=orientacao_final,
             aviso=t.aviso,
+            aviso_profissionais=aviso_profissionais,
         ),
     )
 

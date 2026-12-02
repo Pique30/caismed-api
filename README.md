@@ -10,13 +10,16 @@ Backend REST em **Python + FastAPI** para o projeto **CaisMed**, 100% compatíve
 - **JWT (`PyJWT`) + `bcrypt`** com RBAC (`paciente`, `profissional`, `admin`) e revogação de token no logout
 - **Google Gemini (`google-genai`)** isolado em `app/services/ia_service.py` com timeout seguro, guardrails clínicos de urgência e fallback determinístico automático
 
-## Contas de Demonstração (Seed Idempotente)
+## Primeiro Acesso (Seed Idempotente)
+
+O seed cria apenas as **6 especialidades**, as **3 clínicas** e o **Administrador padrão** (sem profissionais pré-cadastrados):
 
 | Perfil | Login | Senha |
 |---|---|---|
-| `paciente` | CPF `390.533.447-05` | `123456` |
-| `profissional` | Matrícula `2001` a `2007` | `caismed123` |
 | `admin` | `admin@caismed.com.br` | `admin123` |
+
+- Profissionais são cadastrados pelo Administrador via `POST /api/admin/profissionais` (com clínica e grade padrão automática) e já podem logar imediatamente na aba **Profissional**.
+- Pacientes criam conta livremente via `POST /api/auth/register`.
 
 ## Como rodar localmente
 

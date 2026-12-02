@@ -34,7 +34,7 @@ def test_db_engine(tmp_path, monkeypatch):
 
 @pytest.fixture()
 def client(test_db_engine):
-    """Cliente HTTP FastAPI com banco isolado e seed inicial carregado via lifespan."""
+    """Cliente HTTP FastAPI com banco isolado e seed mínimo (especialidades, clínicas e admin)."""
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client
@@ -48,3 +48,61 @@ def login_headers(client: TestClient, perfil: str, login: str, senha: str) -> di
     assert res.status_code == 200, res.text
     token = res.json()["token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+def register_patient(
+    client: TestClient,
+    *,
+    nome: str = "Maria Oliveira",
+    cpf: str = "390.533.447-05",
+    email: str = "maria@exemplo.com",
+    senha: str = "123456",
+) -> tuple[dict[str, str], dict]:
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "nome": nome,
+            "cpf": cpf,
+            "nascimento": "1958-04-12",
+            "telefone": "(81) 99999-0000",
+            "email": email,
+            "senha": senha,
+            "aceiteLGPD": True,
+        },
+    )
+    assert res.status_code == 201, res.text
+    data = res.json()
+    return {"Authorization": f"Bearer {data['token']}"}, data["usuario"]
+
+
+def create_professional_as_admin(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    *,
+    id: str | None = None,
+    nome: str,
+    email: str,
+    matricula: str,
+    crm: str,
+    especialidade: str,
+    clinica_id: str = "u1",
+    senha: str = "caismed123",
+    nota: float = 4.9,
+    bio: str = "",
+) -> dict:
+    payload = {
+        "nome": nome,
+        "email": email,
+        "senha": senha,
+        "matricula": matricula,
+        "crm": crm,
+        "especialidade": especialidade,
+        "clinicaId": clinica_id,
+        "nota": nota,
+        "bio": bio,
+    }
+    if id:
+        payload["id"] = id
+    res = client.post("/api/admin/profissionais", headers=admin_headers, json=payload)
+    assert res.status_code == 201, res.text
+    return res.json()

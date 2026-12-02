@@ -12,6 +12,7 @@ from app.schemas.catalogo import (
     EspecialidadeCreateIn,
     EspecialidadeOut,
     EspecialidadeUpdateIn,
+    ProfissionalAdminOut,
     ProfissionalCreateIn,
     ProfissionalOut,
     ProfissionalUpdateIn,
@@ -72,15 +73,24 @@ def atualizar_clinica(
     return admin_service.atualizar_clinica(db, clinica_id, body)
 
 
+@router.get(
+    "/profissionais",
+    response_model=list[ProfissionalAdminOut],
+    summary="Listar todos os profissionais cadastrados (admin)",
+)
+def listar_profissionais_admin(db: Session = Depends(get_db)) -> list[ProfissionalAdminOut]:
+    return admin_service.listar_profissionais_admin(db)
+
+
 @router.post(
     "/profissionais",
-    response_model=ProfissionalOut,
+    response_model=ProfissionalAdminOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Cadastrar profissional de saúde (admin)",
+    summary="Cadastrar profissional de saúde completo com clínica e grade padrão (admin)",
 )
 def criar_profissional(
     body: ProfissionalCreateIn, db: Session = Depends(get_db)
-) -> ProfissionalOut:
+) -> ProfissionalAdminOut:
     return admin_service.criar_profissional(db, body)
 
 

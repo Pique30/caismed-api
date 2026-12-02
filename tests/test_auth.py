@@ -1,4 +1,4 @@
-from tests.conftest import login_headers
+from tests.conftest import create_professional_as_admin, login_headers, register_patient
 
 
 def test_register_login_me_update_and_logout(client):
@@ -84,25 +84,47 @@ def test_register_login_me_update_and_logout(client):
     assert relogin.status_code == 200
 
 
-def test_login_all_profiles_and_rbac(client):
-    # Paciente demo
-    h_pac = login_headers(client, "paciente", "390.533.447-05", "123456")
-    # Profissional demo
-    h_pro = login_headers(client, "profissional", "2001", "caismed123")
-    # Admin demo
+def test_admin_creates_professional_who_logs_in_immediately_and_rbac(client):
+    # Admin padrão do seed faz login
     h_adm = login_headers(client, "admin", "admin@caismed.com.br", "admin123")
+    me_adm = client.get("/api/auth/me", headers=h_adm)
+    assert me_adm.status_code == 200
+    assert me_adm.json()["perfil"] == "admin"
 
+    # Base inicial não possui profissionais pré-cadastrados
+    assert client.get("/api/admin/profissionais", headers=h_adm).json() == []
+
+    # Admin cadastra um profissional completo com especialidade e clínica (agenda padrão automática)
+    criado = create_professional_as_admin(
+        client,
+        h_adm,
+        id="m1",
+        nome="Dra. Helena Cavalcanti",
+        email="helena@caismed.com.br",
+        matricula="2001",
+        crm="CRM-PE 12345",
+        especialidade="clinico_geral",
+        clinica_id="u1",
+    )
+    assert criado["matricula"] == "2001"
+    assert criado["clinicas"] == ["u1"]
+    assert criado["proximo"] is not None
+
+    # Listagem administrativa exibe o profissional cadastrado
+    lista_adm = client.get("/api/admin/profissionais", headers=h_adm).json()
+    assert len(lista_adm) == 1
+    assert lista_adm[0]["matricula"] == "2001"
+
+    # Novo profissional consegue fazer login imediatamente
+    h_pro = login_headers(client, "profissional", "2001", "caismed123")
     me_pro = client.get("/api/auth/me", headers=h_pro)
     assert me_pro.status_code == 200
     assert me_pro.json()["matricula"] == "2001"
     assert me_pro.json()["crm"] == "CRM-PE 12345"
     assert "clinico_geral" in me_pro.json()["especialidades"]
 
-    me_adm = client.get("/api/auth/me", headers=h_adm)
-    assert me_adm.status_code == 200
-    assert me_adm.json()["perfil"] == "admin"
-
-    # RBAC: paciente não pode chamar rota admin
+    # Paciente cadastrado não pode acessar rotas admin (403)
+    h_pac, _ = register_patient(client)
     res_403_adm = client.post(
         "/api/admin/especialidades",
         headers=h_pac,
@@ -110,11 +132,11 @@ def test_login_all_profiles_and_rbac(client):
     )
     assert res_403_adm.status_code == 403
 
-    # RBAC: profissional não pode criar triagem de paciente
+    # Profissional não pode criar triagem de paciente (403)
     res_403_tri = client.post(
         "/api/triagens",
         headers=h_pro,
-        json={"descricao": "Dor de cabeça", "duracao": "hoje", "intensidade": 4, "detalhes": ""},
+        json={"descricao": "Dor de cabeça"},
     )
     assert res_403_tri.status_code == 403
 

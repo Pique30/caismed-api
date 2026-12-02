@@ -42,6 +42,7 @@ class TriagemResultadoOut(CamelModel):
     nivel_atencao: Literal["rotina", "breve", "urgente"]
     orientacao: str
     aviso: str
+    aviso_profissionais: str | None = None
 
 
 class TriagemOut(CamelModel):

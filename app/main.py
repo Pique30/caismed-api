@@ -40,7 +40,7 @@ def create_app() -> FastAPI:
             "- Autenticação: `Authorization: Bearer <token>` (perfis `paciente`, `profissional`, `admin`).\n"
             "- Envelope de erro padronizado com `message` e `detail`.\n"
             "- Payloads em `camelCase` e IDs em string.\n"
-            "- Contas seed: Paciente CPF `390.533.447-05` / `123456`, Profissional matrícula `2001` / `caismed123`, Admin `admin@caismed.com.br` / `admin123`."
+            "- Primeiro acesso (seed): Admin `admin@caismed.com.br` / `admin123` (cadastre médicos em `/api/admin/profissionais`; pacientes criam conta em `/api/auth/register`)."
         ),
         openapi_tags=OPENAPI_TAGS,
         docs_url="/docs",
